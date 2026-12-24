@@ -8,7 +8,6 @@ on:
 jobs:
   build:
     runs-on: windows-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -17,43 +16,13 @@ jobs:
         shell: pwsh
         run: choco install freepascal -y --no-progress
 
-      - name: Localizar FPC y unidades
+      - name: Compilar
         shell: pwsh
-        run: |
-          $root = "C:\tools\freepascal"
-          if (-not (Test-Path $root)) { throw "No existe $root" }
-
-          $fpc = Get-ChildItem $root -Recurse -Filter fpc.exe | Select-Object -First 1
-          if (-not $fpc) { throw "No se encuentra fpc.exe" }
-
-          $ppu = Get-ChildItem $root -Recurse -Filter strutils.ppu | Select-Object -First 1
-          if (-not $ppu) {
-            Write-Host "== Contenido de $root =="
-            Get-ChildItem $root -Recurse -Depth 3 | Select-Object FullName
-            throw "No se encuentra strutils.ppu: instalación de FPC incompleta"
-          }
-
-          # ...\units\i386-win32  (carpeta padre de rtl-objpas, rtl, fcl-base, ...)
-          $units = Split-Path $ppu.DirectoryName -Parent
-
-          Write-Host "FPC   : $($fpc.FullName)"
-          Write-Host "Units : $units"
-
-          "FPC_EXE=$($fpc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "FPC_UNITS=$units"         | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
-      - name: Compilar ExtraerSysmac
-        shell: pwsh
-        run: |
-          $dpr = Get-ChildItem -Recurse -Filter ExtraerSysmac.dpr | Select-Object -First 1
-          if (-not $dpr) { throw "No se encuentra ExtraerSysmac.dpr" }
-
-          New-Item -ItemType Directory -Force -Path build | Out-Null
-
-          & $env:FPC_EXE -Mdelphi "-Fu$env:FPC_UNITS\*" "-FEbuild" $dpr.FullName
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          Get-ChildItem build
+        run: ./.github/scripts/build.ps1
 
       - name: Subir ejecutable
-        uses
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExtraerSysmac
+          path: build/*.exe
+          if-no-files-found: error
