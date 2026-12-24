@@ -1,26 +1,59 @@
-name: Compilar ExtractSysmac
+name: Build ExtractSysmac
 
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
-      - name: Descargar código
-        uses: actions/checkout@v5
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Instalar Free Pascal
+        shell: pwsh
         run: choco install freepascal -y --no-progress
 
-      - name: Compilar versión consola
-        shell: cmd
+      - name: Localizar FPC y unidades
+        shell: pwsh
         run: |
-          call refreshenv
-          fpc -Mdelphi -FuSource Source\ExtraerSysmac.dpr -oExtraerSysmac.exe
+          $root = "C:\tools\freepascal"
+          if (-not (Test-Path $root)) { throw "No existe $root" }
 
-      - name: Subir ejecutable generado
-        uses: actions/upload-artifact@v5
-        with:
-          name: ExtractSysmac-Windows
-          path: ExtraerSysmac.exe
+          $fpc = Get-ChildItem $root -Recurse -Filter fpc.exe | Select-Object -First 1
+          if (-not $fpc) { throw "No se encuentra fpc.exe" }
+
+          $ppu = Get-ChildItem $root -Recurse -Filter strutils.ppu | Select-Object -First 1
+          if (-not $ppu) {
+            Write-Host "== Contenido de $root =="
+            Get-ChildItem $root -Recurse -Depth 3 | Select-Object FullName
+            throw "No se encuentra strutils.ppu: instalación de FPC incompleta"
+          }
+
+          # ...\units\i386-win32  (carpeta padre de rtl-objpas, rtl, fcl-base, ...)
+          $units = Split-Path $ppu.DirectoryName -Parent
+
+          Write-Host "FPC   : $($fpc.FullName)"
+          Write-Host "Units : $units"
+
+          "FPC_EXE=$($fpc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "FPC_UNITS=$units"         | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compilar ExtraerSysmac
+        shell: pwsh
+        run: |
+          $dpr = Get-ChildItem -Recurse -Filter ExtraerSysmac.dpr | Select-Object -First 1
+          if (-not $dpr) { throw "No se encuentra ExtraerSysmac.dpr" }
+
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+
+          & $env:FPC_EXE -Mdelphi "-Fu$env:FPC_UNITS\*" "-FEbuild" $dpr.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Get-ChildItem build
+
+      - name: Subir ejecutable
+        uses
