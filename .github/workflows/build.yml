@@ -1,24 +1,25 @@
 name: Compilar ExtractSysmac
 
 on:
-  workflow_dispatch: # Te permite lanzarlo manualmente con un botón
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - name: Descargar código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Instalar Free Pascal
         run: choco install freepascal -y --no-progress
 
       - name: Compilar versión consola
         run: |
-          fpc -Mdelphi -FuSource Source/ExtraerSysmac.dpr -oExtraerSysmac.exe
+          $fpc = Get-ChildItem -Path "C:\FPC" -Filter "fpc.exe" -Recurse | Select-Object -First 1
+          & $fpc.FullName -Mdelphi -FuSource Source/ExtraerSysmac.dpr -oExtraerSysmac.exe
 
       - name: Subir ejecutable generado
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: ExtractSysmac-Windows
           path: ExtraerSysmac.exe
