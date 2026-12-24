@@ -8,7 +8,9 @@ uses
   SysUtils,
   StrUtils,
   Classes,
+{$IFNDEF FPC}
   System.Diagnostics,
+{$ENDIF}
   uSysmacExtractor in 'uSysmacExtractor.pas';
 
 // ===========================================================================
